@@ -482,6 +482,49 @@
       <div class="ai-reply hidden" id="primeReply"></div>
     </div>
 
+    <div class="ai-box">
+      <h3>素数计数 π(x)（本地真算）</h3>
+      <p class="sub">输个数 x，现场数一数 ≤ x 有几个素数，再拿 li(x) 近似值对照——你能亲手验 π(100)=25。</p>
+      <div class="ai-chips">
+        <button class="ai-chip" type="button" data-pi="10">π(10)</button>
+        <button class="ai-chip" type="button" data-pi="100">π(100)</button>
+        <button class="ai-chip" type="button" data-pi="1000">π(1000)</button>
+        <button class="ai-chip" type="button" data-pi="10000">π(10000)</button>
+        <button class="ai-chip" type="button" data-pi="100000">π(100000)</button>
+      </div>
+      <div class="ai-input-row">
+        <input id="piInput" type="text" inputmode="numeric" maxlength="7" placeholder="输入 x，比如 1000…" />
+        <button id="btnPiCount" type="button">数一数</button>
+      </div>
+      <div class="ai-reply hidden" id="piReply"></div>
+    </div>
+
+    <div class="ai-box">
+      <h3>ζ 函数几个能算的值（点一点，现场验算）</h3>
+      <p class="sub">点下面任意一个，看前 10000 项部分和离精确值有多近——不用信，直接看数字。</p>
+      <div class="ai-chips">
+        <button class="ai-chip" type="button" data-zeta="2">ζ(2) = π²/6</button>
+        <button class="ai-chip" type="button" data-zeta="4">ζ(4) = π⁴/90</button>
+        <button class="ai-chip" type="button" data-zeta="6">ζ(6) = π⁶/945</button>
+        <button class="ai-chip" type="button" data-zeta="3">ζ(3) 阿佩里常数</button>
+      </div>
+      <div class="ai-reply hidden" id="zetaReply"></div>
+    </div>
+
+    <div class="ai-box">
+      <h3>黎曼一生时间线（年份已核对）</h3>
+      <p class="sub">按维基百科生平核对过的年份——他只活了 39 岁，猜想是 33 岁那年交上去的。</p>
+      <div class="ai-reply" id="timelineReply">1826 — 9月17日出生在汉诺威王国布雷瑟伦茨村，父亲是穷牧师，他是六个孩子里的老二。
+1846 — 19岁进哥廷根大学，原本读神学想当牧师贴补家用，听了高斯的课后转学数学。
+1847 — 转到柏林大学，跟狄利克雷、雅可比这些大师学习，两年后回哥廷根。
+1851 — 博士论文讲复变函数，发明了“黎曼面”。
+1854 — 6月10日做讲师资格演讲《论几何基础的假设》，后来成了爱因斯坦广义相对论的数学底座。
+1857 — 发表阿贝尔函数论文，终于拿到固定工资（之前一直没编制）。
+1859 — 接替去世的狄利克雷当上哥廷根数学系主任；11月向柏林科学院交了那篇只有8页的论文，提出了黎曼猜想。
+1862 — 和爱丽丝·科赫结婚，生了一个女儿。
+1866 — 7月20日因肺结核病逝于意大利塞拉斯卡，享年39岁。</div>
+    </div>
+
     <button class="btn btn-outline" id="btnRestart">再测一次</button>
   </section>
 
