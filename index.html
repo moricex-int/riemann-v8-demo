@@ -472,6 +472,16 @@
       <div class="ai-reply hidden" id="aiReply"></div>
     </div>
 
+    <div class="ai-box">
+      <h3>素数检测器（本地真算）</h3>
+      <p class="sub" id="primeStatus">输入任意整数（2 到 10<sup>12</sup>），当场验算素性、分解因数，并找出离它最近的素数。</p>
+      <div class="ai-input-row">
+        <input id="primeInput" type="text" inputmode="numeric" maxlength="13" placeholder="输入一个整数，比如 2027…" />
+        <button id="btnPrimeCheck" type="button">检测</button>
+      </div>
+      <div class="ai-reply hidden" id="primeReply"></div>
+    </div>
+
     <button class="btn btn-outline" id="btnRestart">再测一次</button>
   </section>
 
