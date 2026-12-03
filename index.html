@@ -525,6 +525,57 @@
 1866 — 7月20日因肺结核病逝于意大利塞拉斯卡，享年39岁。</div>
     </div>
 
+    <div class="ai-box">
+      <h3>前 10 个非平凡零点（数值已核对）</h3>
+      <p class="sub">第 2 关里你只能滑到 t = 40，前面 6 个可以亲手滑出来；第 7 个 40.918719 刚好超出滑块上限，所以这里直接列出来。数值来源：MathWorld 零点表、Odlyzko 零点表。</p>
+      <div class="ai-reply" id="zerosReply">1. 0.50 + 14.134725i
+2. 0.50 + 21.022040i
+3. 0.50 + 25.010858i
+4. 0.50 + 30.424876i
+5. 0.50 + 32.935062i
+6. 0.50 + 37.586178i
+7. 0.50 + 40.918719i
+8. 0.50 + 43.327073i
+9. 0.50 + 48.005151i
+10. 0.50 + 49.773832i
+克雷数学研究所 2000 年把黎曼猜想列为七大千禧难题之一，悬赏 100 万美元，至今无人领走。数学家已验证前 10¹³ 个（十万亿个）零点都在临界线上（Gourdon，2004）；2021 年 Platt 与 Trudgian 用严格区间算术证实到虚部 3×10¹² 为止全在临界线上——但这仍然不是证明。</div>
+    </div>
+
+    <div class="ai-box">
+      <h3>素数间隙：素数之间最长能空多久？（本地真算）</h3>
+      <p class="sub">素数越往后越稀疏，两个相邻素数之间的空档也越拉越大。点一段区间，现场算这段里最大的空档出现在哪。</p>
+      <div class="ai-chips">
+        <button class="ai-chip" type="button" data-gap="2,100">2–100</button>
+        <button class="ai-chip" type="button" data-gap="100,1000">100–1000</button>
+        <button class="ai-chip" type="button" data-gap="1000,10000">1000–10000</button>
+        <button class="ai-chip" type="button" data-gap="10000,100000">10000–100000</button>
+        <button class="ai-chip" type="button" data-gap="100000,1000000">100000–1000000</button>
+      </div>
+      <div class="ai-input-row">
+        <input id="gapInputA" type="text" inputmode="numeric" maxlength="7" placeholder="起点，比如 1000" />
+        <input id="gapInputB" type="text" inputmode="numeric" maxlength="7" placeholder="终点，比如 10000" />
+        <button id="btnGapFind" type="button">找最大间隙</button>
+      </div>
+      <div class="ai-reply hidden" id="gapReply"></div>
+    </div>
+
+    <div class="ai-box">
+      <h3>素数定理：π(x) 和 x/ln x 有多近？（本地真算）</h3>
+      <p class="sub">素数定理说：x 越大，π(x) 和 x/ln x 的比值越接近 1。点一点，看看这个比值爬得有多慢。</p>
+      <div class="ai-chips">
+        <button class="ai-chip" type="button" data-pnt="100">x = 100</button>
+        <button class="ai-chip" type="button" data-pnt="1000">x = 1000</button>
+        <button class="ai-chip" type="button" data-pnt="10000">x = 10000</button>
+        <button class="ai-chip" type="button" data-pnt="100000">x = 100000</button>
+        <button class="ai-chip" type="button" data-pnt="1000000">x = 1000000</button>
+      </div>
+      <div class="ai-input-row">
+        <input id="pntInput" type="text" inputmode="numeric" maxlength="7" placeholder="输入 x，比如 100000…" />
+        <button id="btnPntCalc" type="button">算比值</button>
+      </div>
+      <div class="ai-reply hidden" id="pntReply"></div>
+    </div>
+
     <button class="btn btn-outline" id="btnRestart">再测一次</button>
   </section>
 
