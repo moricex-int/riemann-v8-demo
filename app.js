@@ -18,14 +18,21 @@
     { nums: [529, 541], prime: 541, note: "529 = 23 × 23，是平方数；541 才是素数。" },
     { nums: [899, 907], prime: 907, note: "899 = 29 × 31；907 才是素数。" },
     { nums: [961, 967], prime: 967, note: "961 = 31 × 31，是平方数；967 才是素数。" },
-    { nums: [1147, 1153], prime: 1153, note: "1147 = 31 × 37；1153 才是素数，个位是 3 不代表能被 3 整除。" }
+    { nums: [1001, 1009], prime: 1009, note: "1001 = 7 × 11 × 13；1009 才是素数。" },
+    { nums: [1147, 1153], prime: 1153, note: "1147 = 31 × 37；1153 才是素数，个位是 3 不代表能被 3 整除。" },
+    { nums: [2047, 2053], prime: 2053, note: "2047 = 23 × 89；2053 才是素数。" },
+    { nums: [3127, 3137], prime: 3137, note: "3127 = 53 × 59；3137 才是素数。" }
   ];
   // 本地直觉快问快答题库（与第 1 关题库不重叠，素性均已验算）
   const QUICK_BANK = [
     { nums: [111, 113, 119], prime: 113, note: "111 能被 3 整除（1+1+1=3），119 = 7 × 17，只有 113 是素数！" },
     { nums: [201, 211], prime: 211, note: "201 = 3 × 67；211 才是素数。" },
     { nums: [301, 307], prime: 307, note: "301 = 7 × 43；307 才是素数。" },
-    { nums: [501, 503], prime: 503, note: "501 = 3 × 167；503 才是素数。" }
+    { nums: [501, 503], prime: 503, note: "501 = 3 × 167；503 才是素数。" },
+    { nums: [57, 59], prime: 59, note: "57 = 3 × 19；59 才是素数。" },
+    { nums: [87, 89], prime: 89, note: "87 = 3 × 29；89 才是素数，它还是斐波那契素数！" },
+    { nums: [121, 131], prime: 131, note: "121 = 11 × 11，是平方数；131 才是素数。" },
+    { nums: [249, 251], prime: 251, note: "249 = 3 × 83；251 才是素数。" }
   ];
   const PRIMES_UP_TO_30 = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
 
@@ -702,6 +709,129 @@
     }
   }
 
+  // 素数检测器：纯本地真算。试除法上限 1e12（sqrt ≤ 1e6，素数表懒加载筛出）。
+  var CHECK_MAX = 1e12;
+  var SIEVE_LIMIT = 1e6;
+  var primeListCache = null;
+
+  function getPrimeList() {
+    if (primeListCache) return primeListCache;
+    var sieve = new Uint8Array(SIEVE_LIMIT + 1);
+    var primes = [];
+    var i, j;
+    for (i = 2; i <= SIEVE_LIMIT; i++) {
+      if (!sieve[i]) {
+        primes.push(i);
+        if (i * i <= SIEVE_LIMIT) {
+          for (j = i * i; j <= SIEVE_LIMIT; j += i) sieve[j] = 1;
+        }
+      }
+    }
+    primeListCache = primes;
+    return primes;
+  }
+
+  function smallestFactor(n) {
+    var primes = getPrimeList();
+    for (var i = 0; i < primes.length; i++) {
+      var p = primes[i];
+      if (p * p > n) break;
+      if (n % p === 0) return p;
+    }
+    return 0;
+  }
+
+  function isPrimeNum(n) {
+    return n >= 2 && smallestFactor(n) === 0;
+  }
+
+  function factorizeNum(n) {
+    var factors = [];
+    var m = n;
+    var primes = getPrimeList();
+    for (var i = 0; i < primes.length && primes[i] * primes[i] <= m; i++) {
+      var p = primes[i];
+      while (m % p === 0) {
+        factors.push(p);
+        m = m / p;
+      }
+    }
+    if (m > 1) factors.push(m);
+    return factors;
+  }
+
+  function primeOrdinal(n) {
+    if (n > SIEVE_LIMIT) return null;
+    var primes = getPrimeList();
+    var lo = 0, hi = primes.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (primes[mid] <= n) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  function nearestPrime(n, dir) {
+    var c = n + dir;
+    if (dir > 0 && c < 2) c = 2;
+    var steps = 0;
+    while (c >= 2 && steps < 10000) {
+      if (c === 2 || c % 2 !== 0) {
+        if (isPrimeNum(c)) return c;
+      }
+      c += dir;
+      steps++;
+    }
+    return null;
+  }
+
+  function checkPrime() {
+    var inp = byId("primeInput");
+    var replyEl = byId("primeReply");
+    var raw = (inp.value || "").replace(/[\s,，_]/g, "");
+    replyEl.classList.remove("hidden");
+    if (!/^-?\d+$/.test(raw)) {
+      replyEl.textContent = "请输入一个整数（比如 2027、1009、2047），不要带小数点或字母。";
+      return;
+    }
+    var n = Number(raw);
+    if (!isFinite(n) || Math.floor(n) !== n) {
+      replyEl.textContent = "请输入一个整数。";
+      return;
+    }
+    if (n < 0) {
+      replyEl.textContent = n + " 是负数，素性只对正整数讨论；试试它的绝对值 " + Math.abs(n) + "？";
+      return;
+    }
+    if (n === 0 || n === 1) {
+      replyEl.textContent = n + " 既不是素数也不是合数——素数从 2 开始。";
+      return;
+    }
+    if (n > CHECK_MAX) {
+      replyEl.textContent = "这个数太大了（>" + CHECK_MAX.toLocaleString("en-US") + "），检测器只支持到 10^12，换个小点的数试试。";
+      return;
+    }
+    var prev = nearestPrime(n, -1);
+    var next = nearestPrime(n, 1);
+    var neighborLine = "离它最近的素数：" + (prev === null ? "下方没有（它就是最小的素数 2）" : "下 " + prev) + " / " + (next === null ? "上方未找到" : "上 " + next) + "。";
+    if (isPrimeNum(n)) {
+      var lines = "✓ " + n + " 是素数" + (n === 2 ? "，也是唯一的偶素数" : "") + "。";
+      var ord = primeOrdinal(n);
+      if (ord !== null) lines += "\n它是第 " + ord + " 个素数。";
+      lines += "\n" + neighborLine;
+      replyEl.textContent = lines;
+      return;
+    }
+    var factors = factorizeNum(n);
+    var line = "✗ " + n + " 不是素数：" + n + " = " + factors.join(" × ") + "。";
+    if (factors.length === 2 && factors[0] !== factors[1]) {
+      line += "\n它正好是两个不同素数的乘积——第 1 关里的诱饵大多就是这种数。";
+    }
+    line += "\n" + neighborLine;
+    replyEl.textContent = line;
+  }
+
   function init() {
     byId("btnStart").addEventListener("click", startTest);
     byId("g1NextBtn").addEventListener("click", nextG1);
@@ -725,6 +855,10 @@
     }
     byId("btnRestart").addEventListener("click", function () {
       showSection("sec-intro", "准备出发");
+    });
+    byId("btnPrimeCheck").addEventListener("click", checkPrime);
+    byId("primeInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") checkPrime();
     });
   }
 
