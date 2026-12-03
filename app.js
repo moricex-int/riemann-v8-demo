@@ -832,6 +832,78 @@
     replyEl.textContent = line;
   }
 
+  // 素数计数 π(x)：复用已有的素数表（primeOrdinal 即 π(n)）与 li(x) 近似。
+  var PI_MAX = 1e6;
+
+  function countPi() {
+    var inp = byId("piInput");
+    var replyEl = byId("piReply");
+    var raw = (inp.value || "").replace(/[\s,，_]/g, "");
+    replyEl.classList.remove("hidden");
+    if (!/^\d+$/.test(raw)) {
+      replyEl.textContent = "请输入一个正整数（比如 100、1000、100000）。";
+      return;
+    }
+    var x = Number(raw);
+    if (x < 2) {
+      replyEl.textContent = "x 要 ≥ 2 才有素数可数；π(2) = 1，只有素数 2。";
+      return;
+    }
+    if (x > PI_MAX) {
+      replyEl.textContent = "这个数太大了（> 1,000,000），计数器只支持到 10^6，换个小点的数试试。";
+      return;
+    }
+    var pi = primeOrdinal(x);
+    var li = realLi(x);
+    var diff = li - pi;
+    var lines = "π(" + x + ") = " + pi + "：≤ " + x + " 一共 " + pi + " 个素数。";
+    lines += "\nli(" + x + ") 近似 ≈ " + li.toFixed(2) + "，比真值" + (diff >= 0 ? "多 " : "少 ") + Math.abs(diff).toFixed(2) + "。";
+    if (x <= 100) {
+      var primes = getPrimeList().filter(function (p) { return p <= x; });
+      lines += "\n它们是：" + primes.join("、") + "。";
+    }
+    if (x === 100) {
+      lines += "\n100 以内 25 个素数是能手数出来的——不信就一个个数。";
+    }
+    replyEl.textContent = lines;
+  }
+
+  // ζ(s) 前 N 项部分和（现场验算用，N=10000）
+  function zetaPartialSum(s, N) {
+    var sum = 0;
+    for (var n = 1; n <= N; n++) {
+      sum += 1 / Math.pow(n, s);
+    }
+    return sum;
+  }
+
+  function showZeta(s) {
+    var replyEl = byId("zetaReply");
+    replyEl.classList.remove("hidden");
+    var N = 10000;
+    var part = zetaPartialSum(s, N);
+    var lines = "";
+    if (s === 2) {
+      var exact = Math.PI * Math.PI / 6;
+      lines = "ζ(2) = π²/6 ≈ " + exact.toFixed(8) + "。";
+      lines += "\n前 " + N + " 项部分和 = " + part.toFixed(8) + "，只差 " + (exact - part).toFixed(5) + "——1/n² 收敛得慢，尾巴还剩一点。";
+      lines += "\n这是欧拉 1735 年解出的巴塞尔问题：全体正整数平方的倒数和，正好是 π²/6。";
+    } else if (s === 4) {
+      var exact4 = Math.pow(Math.PI, 4) / 90;
+      lines = "ζ(4) = π⁴/90 ≈ " + exact4.toFixed(8) + "。";
+      lines += "\n前 " + N + " 项部分和 = " + part.toFixed(8) + "，小数点后 12 位都对上了——1/n⁴ 收敛快得多。";
+    } else if (s === 6) {
+      var exact6 = Math.pow(Math.PI, 6) / 945;
+      lines = "ζ(6) = π⁶/945 ≈ " + exact6.toFixed(8) + "。";
+      lines += "\n前 " + N + " 项部分和 = " + part.toFixed(8) + "，几乎分毫不差。";
+    } else if (s === 3) {
+      lines = "ζ(3) ≈ 1.20205690，没有 π 的简洁公式，这叫阿佩里常数。";
+      lines += "\n前 " + N + " 项部分和 = " + part.toFixed(8) + "。";
+      lines += "\n1978 年罗歇·阿佩里证明了它是个无理数——花了 200 多年才知道它不是分数。";
+    }
+    replyEl.textContent = lines;
+  }
+
   function init() {
     byId("btnStart").addEventListener("click", startTest);
     byId("g1NextBtn").addEventListener("click", nextG1);
@@ -860,6 +932,23 @@
     byId("primeInput").addEventListener("keydown", function (e) {
       if (e.key === "Enter") checkPrime();
     });
+    byId("btnPiCount").addEventListener("click", countPi);
+    byId("piInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") countPi();
+    });
+    const piChips = document.querySelectorAll("[data-pi]");
+    for (let i = 0; i < piChips.length; i++) {
+      piChips[i].addEventListener("click", function () {
+        byId("piInput").value = this.getAttribute("data-pi");
+        countPi();
+      });
+    }
+    const zetaChips = document.querySelectorAll("[data-zeta]");
+    for (let i = 0; i < zetaChips.length; i++) {
+      zetaChips[i].addEventListener("click", function () {
+        showZeta(parseInt(this.getAttribute("data-zeta"), 10));
+      });
+    }
   }
 
   if (document.readyState === "loading") {
