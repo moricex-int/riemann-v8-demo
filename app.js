@@ -2,12 +2,30 @@
   "use strict";
 
   const ZEROS = [14.1347, 21.0220, 25.0109, 30.4249, 32.9351, 37.5862];
+  // 第 1 关题库：按难度从易到难排列，每轮随机抽 8 道再按难度升序出题。
+  // 每对数里一个是合数诱饵，一个是真素数；分解式与素性均已验算。
+  const G1_TOTAL = 8;
   const G1_BANK = [
     { nums: [91, 97], prime: 97, note: "91 = 7 × 13，常被当成素数；97 才是两位数里最大的素数。" },
     { nums: [119, 127], prime: 127, note: "119 = 7 × 17；127 是梅森素数 2^7 - 1。" },
+    { nums: [143, 149], prime: 149, note: "143 = 11 × 13；149 才是素数，11 和 13 都试一遍才放心。" },
+    { nums: [169, 173], prime: 173, note: "169 = 13 × 13，是平方数；173 才是素数。" },
     { nums: [161, 163], prime: 163, note: "161 = 7 × 23；163 是著名的黑格纳数兼素数！" },
     { nums: [221, 223], prime: 223, note: "221 = 13 × 17；223 才是真正的素数。" },
-    { nums: [323, 331], prime: 331, note: "323 = 17 × 19；331 是素数。" }
+    { nums: [323, 331], prime: 331, note: "323 = 17 × 19；331 是素数。" },
+    { nums: [391, 397], prime: 397, note: "391 = 17 × 23；397 才是素数。" },
+    { nums: [437, 439], prime: 439, note: "437 = 19 × 23；439 才是素数。" },
+    { nums: [529, 541], prime: 541, note: "529 = 23 × 23，是平方数；541 才是素数。" },
+    { nums: [899, 907], prime: 907, note: "899 = 29 × 31；907 才是素数。" },
+    { nums: [961, 967], prime: 967, note: "961 = 31 × 31，是平方数；967 才是素数。" },
+    { nums: [1147, 1153], prime: 1153, note: "1147 = 31 × 37；1153 才是素数，个位是 3 不代表能被 3 整除。" }
+  ];
+  // 本地直觉快问快答题库（与第 1 关题库不重叠，素性均已验算）
+  const QUICK_BANK = [
+    { nums: [111, 113, 119], prime: 113, note: "111 能被 3 整除（1+1+1=3），119 = 7 × 17，只有 113 是素数！" },
+    { nums: [201, 211], prime: 211, note: "201 = 3 × 67；211 才是素数。" },
+    { nums: [301, 307], prime: 307, note: "301 = 7 × 43；307 才是素数。" },
+    { nums: [501, 503], prime: 503, note: "501 = 3 × 167；503 才是素数。" }
   ];
   const PRIMES_UP_TO_30 = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
 
@@ -113,7 +131,9 @@
   }
 
   function startTest() {
-    const shuffled = G1_BANK.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 3);
+    const shuffled = G1_BANK.slice().sort(function () { return Math.random() - 0.5; }).slice(0, G1_TOTAL);
+    // 按题库原顺序（难度从易到难）出题，保证每轮都有难度梯度
+    shuffled.sort(function (a, b) { return G1_BANK.indexOf(a) - G1_BANK.indexOf(b); });
     state = {
       g1Questions: shuffled,
       g1Index: 0,
@@ -132,7 +152,7 @@
   function renderG1() {
     const q = state.g1Questions[state.g1Index];
     state.g1Answered = false;
-    byId("g1Round").textContent = (state.g1Index + 1) + " / 3";
+    byId("g1Round").textContent = (state.g1Index + 1) + " / " + G1_TOTAL;
     byId("g1Score").textContent = String(state.g1Score);
     byId("g1Feedback").classList.add("hidden");
     byId("g1NextBtn").classList.add("hidden");
@@ -170,12 +190,12 @@
     byId("g1Score").textContent = String(state.g1Score);
     fb.classList.remove("hidden");
     const nextBtn = byId("g1NextBtn");
-    nextBtn.textContent = state.g1Index < 2 ? "下一题" : "进入第 2 关";
+    nextBtn.textContent = state.g1Index < G1_TOTAL - 1 ? "下一题" : "进入第 2 关";
     nextBtn.classList.remove("hidden");
   }
 
   function nextG1() {
-    if (state.g1Index < 2) {
+    if (state.g1Index < G1_TOTAL - 1) {
       state.g1Index++;
       renderG1();
     } else {
@@ -411,24 +431,24 @@
 
   async function finishTest() {
     const zeros = state.capturedZeros.size;
-    const total = state.g1Score + zeros; // max 3 + 6 = 9
+    const total = state.g1Score + zeros; // max 8 + 6 = 14
     let title = "临界线漫步者", rank = "A", desc = "你对素数分布和临界线已经有了直觉，距离听懂黎曼的 8 页论文只差最后一层窗户纸。";
-    if (total >= 7) {
+    if (total >= 11) {
       title = "黎曼弦共振师"; rank = "S+";
       desc = "素数雷达敏锐，又精准命中多个零点附近波谷——你天生适合把复杂规律拆成漂亮的模型。";
-    } else if (total <= 3) {
+    } else if (total <= 5) {
       title = "混沌观察员"; rank = "B+";
       desc = "素数本来就擅长伪装，连高斯年轻时也靠手算表找规律；你已经亲手听见了临界线的第一声嗡鸣。";
     }
 
     byId("resTitle").textContent = "你的数学直觉人格：" + title;
     byId("resDesc").textContent = desc;
-    byId("resPrime").textContent = state.g1Score + "/3";
+    byId("resPrime").textContent = state.g1Score + "/" + G1_TOTAL;
     byId("resZeros").textContent = zeros + "/6";
     byId("resRank").textContent = rank;
 
     renderShareCard(title, rank, desc, state.g1Score, zeros);
-    state.lastResultSummary = "评级 " + rank + "（" + title + "），素数直觉 " + state.g1Score + "/3，阈值命中零点附近 " + zeros + "/6（数值近似）。";
+    state.lastResultSummary = "评级 " + rank + "（" + title + "），素数直觉 " + state.g1Score + "/" + G1_TOTAL + "，阈值命中零点附近 " + zeros + "/6（数值近似）。";
     state.aiMessages = [
       {
         role: "system",
@@ -446,9 +466,9 @@
     }
 
     if (window.xhs && window.xhs.AI) {
-      byId("aiStatus").textContent = "已检测小红书 AI 能力（需 appId 白名单，未开通时自动切换本地科普解读）。";
+      byId("aiStatus").textContent = "小红书平台 AI 已就绪；未开通白名单时，下面的解读按你的成绩本地生成。";
     } else {
-      byId("aiStatus").textContent = "当前为普通浏览器预览，将在本地给出简明科普解读（小红书 App 开通白名单后可调用平台 AI）。";
+      byId("aiStatus").textContent = "当前为普通浏览器预览，下面的解读按你的三关成绩本地生成；小红书 App 开通白名单后可调用平台 AI 追问。";
     }
     if (isXhsContainer() && typeof window.xhs.miniTool.postNote === "function") {
       byId("btnPostNote").classList.remove("hidden");
@@ -512,7 +532,7 @@
 
     ctx.fillStyle = "#1f242d";
     ctx.font = "bold 30px sans-serif";
-    ctx.fillText("素数直觉：" + g1 + " / 3", 60, 620);
+    ctx.fillText("素数直觉：" + g1 + " / " + G1_TOTAL, 60, 620);
     ctx.fillText("阈值命中：" + zeros + " / 6", 360, 620);
 
     ctx.fillStyle = "#374151";
@@ -610,12 +630,30 @@
     }
   }
 
-  function localAiFallback(q, prefix) {
-    const tag = prefix ? (prefix + "\n") : "";
-    if (q.indexOf("为什么") !== -1 || q.indexOf("临界线") !== -1 || q.indexOf("素数") !== -1 && q.indexOf("关系") !== -1) {
-      return tag + "【本地科普解读（近似类比）】素数阶梯看似随机跳变，但在显式公式中，临界线上的非平凡零点项会对应一组振荡波；叠加这些零点项的截断近似曲线与素数分布相关（但有限项叠加并不保证处处更贴近精确阶梯），而「所有非平凡零点都在 σ = 0.50 临界线上」正是尚未被证明的黎曼猜想。";
+  // 本地解读：按用户刚跑完的三关成绩即时生成，不是固定一句话。
+  // 平台 AI（小红书白名单开通后）仍优先走 askAi 里的在线通道。
+  function scoreSummaryLine() {
+    return "你这次素数直觉答对 " + state.g1Score + " / " + G1_TOTAL + "，临界线附近命中 " + state.capturedZeros.size + " / 6 个零点位置。";
+  }
+
+  function localInterpretation(q) {
+    const head = "【按你的成绩生成的本地解读】\n" + scoreSummaryLine() + "\n";
+    if (q.indexOf("关系") !== -1 || q.indexOf("临界线") !== -1 || q.indexOf("零点") !== -1) {
+      let tail;
+      if (state.g1Score >= 6) {
+        tail = "你第 1 关答对大半，说明你对“看起来像素数、其实能拆开”的数已经有警觉了。素数分布正是靠这种警觉在积累：显式公式里，每一个临界线上的非平凡零点都对应一道振荡波，叠加起来就能描出素数阶梯的大致形状——但这只是近似；“所有非平凡零点都在 σ = 0.50 这条线上”本身就是还没被证明的黎曼猜想。";
+      } else if (state.capturedZeros.size >= 3) {
+        tail = "你第 2 关命中了 " + state.capturedZeros.size + " 个零点附近位置，临界线的感觉已经摸到了。素数阶梯看似随机跳变，但在显式公式中，临界线上的非平凡零点项会对应一组振荡波；叠加这些零点项的截断近似曲线与素数分布相关（有限项叠加并不保证处处更贴近精确阶梯）。而“所有非平凡零点都在 σ = 0.50 临界线上”正是尚未被证明的黎曼猜想。";
+      } else {
+        tail = "你这次第 1 关答对 " + state.g1Score + " / " + G1_TOTAL + "，第 2 关命中 " + state.capturedZeros.size + " / 6——素数本来就擅长伪装，连高斯年轻时也是靠手算表找规律。简单说：素数阶梯看似随机，但在显式公式里，临界线上的非平凡零点每一项都对应一道振荡波，叠加起来就能描出素数分布的大致形状；而“所有非平凡零点都在 σ = 0.50 这条线上”就是还没被证明的黎曼猜想。";
+      }
+      return head + tail;
     }
-    return tag + "【本地直觉题】考你一个：111、113、119 这三个数里，哪个才是真正的素数？（提示：111 能被 3 整除，119 = 7 × 17，所以只有 113 是素数！）";
+    if (q.indexOf("直觉题") !== -1 || q.indexOf("出题") !== -1 || q.indexOf("再出") !== -1 || q.indexOf("一道") !== -1) {
+      const item = QUICK_BANK[Math.floor(Math.random() * QUICK_BANK.length)];
+      return head + "【本地直觉题】考你一个：下面这些数里，哪个才是真正的素数？——" + item.nums.join("、") + "。\n答案：" + item.prime + "。" + item.note;
+    }
+    return head + "素数和零点的关系一句话：显式公式把素数分布写成了主项加上一串来自临界线上非平凡零点的振荡项；零点的位置决定了素数阶梯的起伏，而“所有非平凡零点都在 σ = 0.50 上”就是尚未被证明的黎曼猜想。想多练的话，点上面“再出一道直觉题”，或者回第 1 关再测一次。";
   }
 
   async function askAi(questionText) {
@@ -627,12 +665,12 @@
 
     const ai = window.xhs && window.xhs.AI;
     if (!ai || typeof ai.createModel !== "function") {
-      replyEl.textContent = localAiFallback(q, "");
+      replyEl.textContent = localInterpretation(q);
       return;
     }
 
     sendBtn.disabled = true;
-    replyEl.textContent = "AI 助教思考中…";
+    replyEl.textContent = "解读生成中…";
     try {
       if (!state.aiMessages) state.aiMessages = [];
       state.aiMessages.push({ role: "user", content: q });
@@ -645,19 +683,19 @@
         max_output_tokens: 600,
         temperature: 0.7
       });
-      const text = (res && res.choices && res.choices[0] && res.choices[0].message && res.choices[0].message.content) || localAiFallback(q, "");
+      const text = (res && res.choices && res.choices[0] && res.choices[0].message && res.choices[0].message.content) || localInterpretation(q);
       state.aiMessages.push({ role: "assistant", content: text });
       replyEl.textContent = text;
     } catch (err) {
       const code = (err && (err.errCode || err.errMsg)) || "未知错误";
       if (String(code).indexOf("AI_NOT_ALLOWED") !== -1) {
-        replyEl.textContent = localAiFallback(q, "（平台 AI 尚在白名单审核中，已自动切换本地解读）");
+        replyEl.textContent = "（平台 AI 尚在白名单审核中，已切换本地解读）\n" + localInterpretation(q);
       } else if (String(code).indexOf("AI_QUOTA_EXCEEDED") !== -1) {
-        replyEl.textContent = localAiFallback(q, "（今日平台 AI 额度已用完，已切换本地解读）");
+        replyEl.textContent = "（今日平台 AI 额度已用完，已切换本地解读）\n" + localInterpretation(q);
       } else if (String(code).indexOf("AI_CONTENT_BLOCKED") !== -1) {
         replyEl.textContent = "这个问题未能通过内容安全检查，换个数学问题试试吧。";
       } else {
-        replyEl.textContent = localAiFallback(q, "（平台 AI 暂不可用：" + code + "，已切换本地解读）");
+        replyEl.textContent = "（平台 AI 暂不可用：" + code + "，已切换本地解读）\n" + localInterpretation(q);
       }
     } finally {
       sendBtn.disabled = false;
