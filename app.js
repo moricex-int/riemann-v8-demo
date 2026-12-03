@@ -353,16 +353,20 @@
     return c;
   }
 
-  // Numerical logarithmic integral li(x) for x >= 2
+  // Logarithmic integral li(x) for x >= 2.
+  // Substitute t = e^u: li(x) = li(2) + ∫_{ln2}^{lnx} e^u/u du, Simpson N=2000.
+  // (Old 120-step trapezoid in t-space was up to ~5% off at x=1e5.)
   function realLi(x) {
     if (x <= 2) return 1.04516378;
-    const steps = 120;
-    const h = (x - 2) / steps;
-    let sum = 0.5 * (1 / Math.log(2) + 1 / Math.log(x));
-    for (let i = 1; i < steps; i++) {
-      sum += 1 / Math.log(2 + i * h);
+    const N = 2000;
+    const a = Math.LN2, b = Math.log(x);
+    const h = (b - a) / N;
+    let sum = Math.exp(a) / a + Math.exp(b) / b;
+    for (let i = 1; i < N; i++) {
+      const u = a + i * h;
+      sum += (i % 2 === 1 ? 4 : 2) * Math.exp(u) / u;
     }
-    return 1.04516378 + sum * h;
+    return 1.04516378 + sum * h / 3;
   }
 
   // Truncated Riemann explicit formula R_k(x) = J_k(x) - 0.5 * J_k(sqrt(x))
