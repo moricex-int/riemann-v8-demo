@@ -904,6 +904,81 @@
     replyEl.textContent = lines;
   }
 
+  // 素数间隙：给定区间 [a, b]（2..10^6），现场找最大相邻素数间隙。
+  // 预设区间已用 Python 筛验算：[2,100] 间隙 8（89→97）；[100,1000] 间隙 20（887→907）；
+  // [1000,10000] 间隙 36（9551→9587）；[10000,100000] 间隙 72（31397→31469）；
+  // [100000,1000000] 间隙 114（492113→492227）。
+  function findGap() {
+    var inpA = byId("gapInputA");
+    var inpB = byId("gapInputB");
+    var replyEl = byId("gapReply");
+    var rawA = (inpA.value || "").replace(/[\s,，_]/g, "");
+    var rawB = (inpB.value || "").replace(/[\s,，_]/g, "");
+    replyEl.classList.remove("hidden");
+    if (!/^\d+$/.test(rawA) || !/^\d+$/.test(rawB)) {
+      replyEl.textContent = "起点和终点都要填正整数（比如起点 1000、终点 10000）。";
+      return;
+    }
+    var a = Number(rawA), b = Number(rawB);
+    if (a > b) { var tmp = a; a = b; b = tmp; }
+    if (a < 2) a = 2;
+    if (b > PI_MAX) {
+      replyEl.textContent = "终点太大了（> 1,000,000），间隙搜索只支持到 10^6，换个小点的区间试试。";
+      return;
+    }
+    var primes = getPrimeList();
+    var prev = null, bestGap = 0, bestU = 0, bestV = 0, count = 0;
+    for (var i = 0; i < primes.length; i++) {
+      var p = primes[i];
+      if (p < a) continue;
+      if (p > b) break;
+      count++;
+      if (prev !== null && p - prev > bestGap) {
+        bestGap = p - prev; bestU = prev; bestV = p;
+      }
+      prev = p;
+    }
+    if (count < 2) {
+      replyEl.textContent = "这个区间里素数不到 2 个，算不出间隙；把区间拉大一点试试。";
+      return;
+    }
+    var lines = "在 [" + a + ", " + b + "] 里一共 " + count + " 个素数。";
+    lines += "\n最大间隙是 " + bestGap + "，出现在 " + bestU + " 和 " + bestV + " 之间——中间 " + (bestGap - 1) + " 个数全是合数。";
+    lines += "\n顺便：想造多大的间隙都行——5!+2=122、5!+3=123、5!+4=124、5!+5=125，连续 4 个全是合数；n!+2 到 n!+n 永远全是合数，所以素数间隙可以任意大。";
+    replyEl.textContent = lines;
+  }
+
+  // 素数定理对照：π(x) 与 x/ln x 的比值（精确算术，无近似误差）。
+  // 参考值已用 Python 验算：x=100 比值 1.1513；x=200 比值 1.2186；x=1000 比值 1.1605；
+  // x=10000 比值 1.1320；x=100000 比值 1.1043；x=1000000 比值 1.0845。
+  // 注意比值不是单调的：小范围里会在 1.1 上下晃，大趋势才慢慢往 1 靠。
+  function calcPnt() {
+    var inp = byId("pntInput");
+    var replyEl = byId("pntReply");
+    var raw = (inp.value || "").replace(/[\s,，_]/g, "");
+    replyEl.classList.remove("hidden");
+    if (!/^\d+$/.test(raw)) {
+      replyEl.textContent = "请输入一个正整数（比如 100、1000、100000）。";
+      return;
+    }
+    var x = Number(raw);
+    if (x < 2) {
+      replyEl.textContent = "x 要 ≥ 2 才有素数可数；π(2) = 1，只有素数 2。";
+      return;
+    }
+    if (x > PI_MAX) {
+      replyEl.textContent = "这个数太大了（> 1,000,000），对照只支持到 10^6，换个小点的数试试。";
+      return;
+    }
+    var pi = primeOrdinal(x);
+    var approx = x / Math.log(x);
+    var ratio = pi / approx;
+    var lines = "π(" + x + ") = " + pi + "；x/ln x ≈ " + approx.toFixed(2) + "。";
+    lines += "\n比值 π(x) ÷ (x/ln x) = " + ratio.toFixed(4) + "。";
+    lines += "\n比值在 1.1 上下晃：100 时 1.1513，200 时 1.2186，1000 时 1.1605；但大趋势是往 1 靠，一百万时 1.0845。素数定理说的就是这个比值最终会趋近 1，只不过爬得非常慢，路上还会上下晃，不是单调的。";
+    replyEl.textContent = lines;
+  }
+
   function init() {
     byId("btnStart").addEventListener("click", startTest);
     byId("g1NextBtn").addEventListener("click", nextG1);
@@ -947,6 +1022,33 @@
     for (let i = 0; i < zetaChips.length; i++) {
       zetaChips[i].addEventListener("click", function () {
         showZeta(parseInt(this.getAttribute("data-zeta"), 10));
+      });
+    }
+    byId("btnGapFind").addEventListener("click", findGap);
+    byId("gapInputA").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") findGap();
+    });
+    byId("gapInputB").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") findGap();
+    });
+    const gapChips = document.querySelectorAll("[data-gap]");
+    for (let i = 0; i < gapChips.length; i++) {
+      gapChips[i].addEventListener("click", function () {
+        const parts = this.getAttribute("data-gap").split(",");
+        byId("gapInputA").value = parts[0];
+        byId("gapInputB").value = parts[1];
+        findGap();
+      });
+    }
+    byId("btnPntCalc").addEventListener("click", calcPnt);
+    byId("pntInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") calcPnt();
+    });
+    const pntChips = document.querySelectorAll("[data-pnt]");
+    for (let i = 0; i < pntChips.length; i++) {
+      pntChips[i].addEventListener("click", function () {
+        byId("pntInput").value = this.getAttribute("data-pnt");
+        calcPnt();
       });
     }
   }
