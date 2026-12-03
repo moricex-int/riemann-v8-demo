@@ -1,0 +1,698 @@
+(function () {
+  "use strict";
+
+  const ZEROS = [14.1347, 21.0220, 25.0109, 30.4249, 32.9351, 37.5862];
+  const G1_BANK = [
+    { nums: [91, 97], prime: 97, note: "91 = 7 × 13，常被当成素数；97 才是两位数里最大的素数。" },
+    { nums: [119, 127], prime: 127, note: "119 = 7 × 17；127 是梅森素数 2^7 - 1。" },
+    { nums: [161, 163], prime: 163, note: "161 = 7 × 23；163 是著名的黑格纳数兼素数！" },
+    { nums: [221, 223], prime: 223, note: "221 = 13 × 17；223 才是真正的素数。" },
+    { nums: [323, 331], prime: 331, note: "323 = 17 × 19；331 是素数。" }
+  ];
+  const PRIMES_UP_TO_30 = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+
+  // Borwein weights for n = 32 (pure IEEE-754 recurrence, ES2017-safe)
+  const BORWEIN_N = 32;
+  const BORWEIN_C = (function () {
+    const n = BORWEIN_N;
+    const terms = new Array(n + 1);
+    let t = 1.0;
+    terms[0] = t;
+    let dn = t;
+    for (let i = 1; i <= n; i++) {
+      t = t * (2.0 * (n + i - 1) * (n - i + 1)) / (i * (2.0 * i - 1.0));
+      terms[i] = t;
+      dn += t;
+    }
+    const c = new Array(n);
+    let tail = dn;
+    for (let k = 0; k < n; k++) {
+      c[k] = tail / dn;
+      tail -= terms[k];
+    }
+    return c;
+  })();
+
+  let state = {
+    g1Questions: [],
+    g1Index: 0,
+    g1Score: 0,
+    g1Answered: false,
+    capturedZeros: new Set(),
+    harmUsed: 0,
+    lastDataUrl: "",
+    lastResultSummary: "",
+    aiMessages: []
+  };
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function isXhsContainer() {
+    return !!(window.xhs && window.xhs.miniTool);
+  }
+
+  function parseBuildVersionCode(ver) {
+    if (ver === null || ver === undefined) return null;
+    if (typeof ver === "number") {
+      if (!isFinite(ver) || ver < 0 || Math.floor(ver) !== ver) return null;
+      return ver >= 100000 ? Math.floor(ver / 1000) : ver;
+    }
+    if (typeof ver === "string") {
+      const s = ver.trim();
+      if (/^\d+$/.test(s)) {
+        const num = parseInt(s, 10);
+        if (!isFinite(num) || num < 0) return null;
+        return num >= 100000 ? Math.floor(num / 1000) : num;
+      }
+      const m = s.match(/^(\d+)\.(\d+)(?:\.(\d+))?$/);
+      if (m) {
+        const maj = parseInt(m[1], 10);
+        const min = parseInt(m[2], 10);
+        const pat = m[3] ? parseInt(m[3], 10) : 0;
+        if (maj > 999 || min > 99 || pat > 9) return null;
+        return maj * 1000 + min * 10 + pat;
+      }
+    }
+    return null;
+  }
+
+  // Version may come from sync launchOptions or async getLaunchOptions(). Fall back to
+  // the async call whenever the sync value yields NO valid code, with a finite timeout so
+  // result rendering or button actions never hang indefinitely if the bridge never settles.
+  async function getClientVersionCode(timeoutMs) {
+    try {
+      const xhsObj = window.xhs;
+      if (!xhsObj) return null;
+      let opts = xhsObj.launchOptions;
+      let ver = opts && opts.miniToolEnv && opts.miniToolEnv.buildVersion;
+      let code = parseBuildVersionCode(ver);
+      if (code == null && xhsObj.miniTool && typeof xhsObj.miniTool.getLaunchOptions === "function") {
+        const ms = typeof timeoutMs === "number" ? timeoutMs : 2500;
+        const launchPromise = Promise.resolve(xhsObj.miniTool.getLaunchOptions());
+        const timeoutPromise = new Promise(function (resolve) {
+          setTimeout(function () { resolve(null); }, ms);
+        });
+        opts = await Promise.race([launchPromise, timeoutPromise]);
+        ver = opts && opts.miniToolEnv && opts.miniToolEnv.buildVersion;
+        code = parseBuildVersionCode(ver);
+      }
+      return code;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function showSection(id, pillText) {
+    ["sec-intro", "sec-g1", "sec-g2", "sec-g3", "sec-res"].forEach(function (s) {
+      byId(s).classList.add("hidden");
+    });
+    byId(id).classList.remove("hidden");
+    byId("stepPill").textContent = pillText;
+  }
+
+  function startTest() {
+    const shuffled = G1_BANK.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 3);
+    state = {
+      g1Questions: shuffled,
+      g1Index: 0,
+      g1Score: 0,
+      g1Answered: false,
+      capturedZeros: new Set(),
+      harmUsed: 0,
+      lastDataUrl: "",
+      lastResultSummary: "",
+      aiMessages: []
+    };
+    renderG1();
+    showSection("sec-g1", "第 1 / 3 关");
+  }
+
+  function renderG1() {
+    const q = state.g1Questions[state.g1Index];
+    state.g1Answered = false;
+    byId("g1Round").textContent = (state.g1Index + 1) + " / 3";
+    byId("g1Score").textContent = String(state.g1Score);
+    byId("g1Feedback").classList.add("hidden");
+    byId("g1NextBtn").classList.add("hidden");
+
+    const grid = byId("g1Choices");
+    grid.innerHTML = "";
+    const pair = q.nums.slice().sort(function () { return Math.random() - 0.5; });
+    pair.forEach(function (n) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "choice-btn";
+      btn.textContent = String(n);
+      btn.addEventListener("click", function () {
+        pickG1(n, btn);
+      });
+      grid.appendChild(btn);
+    });
+  }
+
+  function pickG1(n, btn) {
+    if (state.g1Answered) return;
+    state.g1Answered = true;
+    const q = state.g1Questions[state.g1Index];
+    const fb = byId("g1Feedback");
+    if (n === q.prime) {
+      state.g1Score++;
+      btn.classList.add("selected-right");
+      fb.className = "feedback ok";
+      fb.textContent = "直觉很准！ " + q.note;
+    } else {
+      btn.classList.add("selected-wrong");
+      fb.className = "feedback";
+      fb.textContent = "差一点点！ " + q.note;
+    }
+    byId("g1Score").textContent = String(state.g1Score);
+    fb.classList.remove("hidden");
+    const nextBtn = byId("g1NextBtn");
+    nextBtn.textContent = state.g1Index < 2 ? "下一题" : "进入第 2 关";
+    nextBtn.classList.remove("hidden");
+  }
+
+  function nextG1() {
+    if (state.g1Index < 2) {
+      state.g1Index++;
+      renderG1();
+    } else {
+      showSection("sec-g2", "第 2 / 3 关");
+      updateZeta();
+    }
+  }
+
+  // Real |zeta(sigma + it)| via Borwein's alternating eta series
+  function zetaMag(sigma, t) {
+    const n = BORWEIN_N;
+    let etaRe = 0;
+    let etaIm = 0;
+    for (let k = 0; k < n; k++) {
+      const m = k + 1;
+      const logm = Math.log(m);
+      const amp = Math.exp(-sigma * logm);
+      const angle = -t * logm;
+      const sign = (k % 2 === 0 ? 1 : -1) * BORWEIN_C[k];
+      etaRe += sign * amp * Math.cos(angle);
+      etaIm += sign * amp * Math.sin(angle);
+    }
+    // 1 - 2^(1 - s)
+    const ln2 = Math.LN2;
+    const pAmp = Math.exp((1 - sigma) * ln2);
+    const pAng = -t * ln2;
+    const denRe = 1 - pAmp * Math.cos(pAng);
+    const denIm = -pAmp * Math.sin(pAng);
+    const denMag2 = denRe * denRe + denIm * denIm;
+    if (denMag2 < 1e-14) return 0;
+    const etaMag = Math.sqrt(etaRe * etaRe + etaIm * etaIm);
+    return etaMag / Math.sqrt(denMag2);
+  }
+
+  function updateZeta() {
+    const sigma = parseFloat(byId("sigmaSlider").value);
+    const t = parseFloat(byId("tSlider").value);
+    byId("sigmaVal").textContent = sigma.toFixed(2);
+    byId("tVal").textContent = t.toFixed(2);
+
+    const mag = zetaMag(sigma, t);
+    byId("zetaMag").textContent = mag.toFixed(3);
+
+    const SIGMA_EPS = 1e-9;
+    let hitZero = null;
+    let nearZero = null;
+    const inSigmaHitWindow = Math.abs(sigma - 0.5) <= 0.02 + SIGMA_EPS;
+    const inSigmaNearWindow = Math.abs(sigma - 0.5) <= 0.03 + SIGMA_EPS;
+    if (inSigmaHitWindow) {
+      for (let i = 0; i < ZEROS.length; i++) {
+        if (Math.abs(t - ZEROS[i]) <= 0.15 + SIGMA_EPS && mag <= 0.08) {
+          hitZero = { idx: i + 1, val: ZEROS[i] };
+          state.capturedZeros.add(i + 1);
+        }
+      }
+    }
+    if (!hitZero && inSigmaNearWindow) {
+      for (let i = 0; i < ZEROS.length; i++) {
+        if (Math.abs(t - ZEROS[i]) <= 0.35 + SIGMA_EPS) {
+          nearZero = { idx: i + 1, val: ZEROS[i] };
+        }
+      }
+    }
+
+    byId("zeroHits").textContent = state.capturedZeros.size + " / 6";
+    byId("g2BtnHits").textContent = String(state.capturedZeros.size);
+
+    const fb = byId("g2Feedback");
+    if (hitZero) {
+      fb.className = "feedback ok";
+      fb.textContent = "阈值命中！已定位到第 " + hitZero.idx + " 个已知零点附近（0.50 + " + hitZero.val.toFixed(4) + "i），数值近似 |ζ(s)| ≈ " + mag.toFixed(3) + "（≤ 0.08 演示阈值，非精确求根）。";
+    } else if (nearZero) {
+      fb.className = "feedback";
+      if (!inSigmaHitWindow) {
+        fb.textContent = "已进入第 " + nearZero.idx + " 零点附近 t 区间，请把 σ 调至 0.48–0.52（当前 " + sigma.toFixed(2) + "）再微调 t 使数值近似 |ζ(s)| ≤ 0.08。";
+      } else {
+        fb.textContent = "已进入第 " + nearZero.idx + " 零点附近区间，继续微调 t 使数值近似 |ζ(s)| ≤ 0.08（当前 " + mag.toFixed(3) + "）即可触发演示命中！";
+      }
+    } else if (inSigmaNearWindow) {
+      fb.className = "feedback";
+      fb.textContent = "已接近临界线 σ = 0.50！慢慢滑动 t（提示：14.13、21.02、25.01、30.42、32.94、37.59 附近有零点近似波谷）。";
+    } else {
+      fb.className = "feedback";
+      fb.textContent = "当前偏离临界线，先把 σ 调回 0.50 附近再寻找零点近似波谷！";
+    }
+
+    drawZetaCanvas(sigma, t, mag, !!hitZero);
+  }
+
+  function drawZetaCanvas(sigma, t, mag, isHit) {
+    const canvas = byId("zetaCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.strokeStyle = "#232936";
+    ctx.lineWidth = 1;
+    for (let x = 20; x < w; x += 36) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+    for (let y = 20; y < h; y += 36) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+
+    ctx.beginPath();
+    for (let px = 0; px <= w; px += 2) {
+      const tt = 8 + (px / w) * 32;
+      const m = zetaMag(sigma, tt);
+      const py = h - 24 - Math.min(m, 2.8) * 60;
+      if (px === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = Math.abs(sigma - 0.5) <= 0.03 ? "#2dd4bf" : "#fbbf24";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(255,255,255,0.28)";
+    ctx.font = "10px sans-serif";
+    ZEROS.forEach(function (z, idx) {
+      const zx = ((z - 8) / 32) * w;
+      ctx.beginPath();
+      ctx.arc(zx, h - 24, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillText("t" + (idx + 1), zx - 6, h - 8);
+    });
+
+    const cx = ((t - 8) / 32) * w;
+    const cy = h - 24 - Math.min(mag, 2.8) * 60;
+    ctx.beginPath();
+    ctx.arc(cx, cy, isHit ? 8 : 6, 0, Math.PI * 2);
+    ctx.fillStyle = isHit ? "#34d399" : "#f87171";
+    ctx.fill();
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  function goG3() {
+    showSection("sec-g3", "第 3 / 3 关");
+    updateWave();
+  }
+
+  function primeStep(x) {
+    let c = 0;
+    for (let i = 0; i < PRIMES_UP_TO_30.length; i++) {
+      if (PRIMES_UP_TO_30[i] <= x) c++;
+    }
+    return c;
+  }
+
+  // Numerical logarithmic integral li(x) for x >= 2
+  function realLi(x) {
+    if (x <= 2) return 1.04516378;
+    const steps = 120;
+    const h = (x - 2) / steps;
+    let sum = 0.5 * (1 / Math.log(2) + 1 / Math.log(x));
+    for (let i = 1; i < steps; i++) {
+      sum += 1 / Math.log(2 + i * h);
+    }
+    return 1.04516378 + sum * h;
+  }
+
+  // Truncated Riemann explicit formula R_k(x) = J_k(x) - 0.5 * J_k(sqrt(x))
+  function explicitJ(x, k) {
+    if (x < 2) return 0;
+    const lnx = Math.log(x);
+    let val = realLi(x) - Math.LN2;
+    const sqx = Math.sqrt(x);
+    for (let i = 0; i < k; i++) {
+      const gamma = ZEROS[i];
+      const angle = gamma * lnx;
+      const den = 0.25 + gamma * gamma;
+      // 2 * Re( x^(0.5 + i*gamma) / ((0.5 + i*gamma) * ln x) )
+      const numRe = 0.5 * Math.cos(angle) + gamma * Math.sin(angle);
+      val -= (2 * sqx / lnx) * (numRe / den);
+    }
+    return val;
+  }
+
+  function riemannExplicitApprox(x, k) {
+    let piApprox = explicitJ(x, k);
+    if (x >= 4) piApprox -= 0.5 * explicitJ(Math.sqrt(x), k);
+    if (x >= 8) piApprox -= (1 / 3) * explicitJ(Math.cbrt(x), k);
+    return Math.max(0, piApprox);
+  }
+
+  function updateWave() {
+    const k = parseInt(byId("harmSlider").value, 10);
+    state.harmUsed = Math.max(state.harmUsed, k);
+    byId("harmVal").textContent = k === 0 ? "0 个（主项 li(x)-ln2 含素数幂校正）" : (k + " 个零点首项截断示意");
+
+    const fb = byId("g3Feedback");
+    if (k === 0) {
+      fb.textContent = "当前仅含主项与素数幂数值近似，尚未叠加零点振荡项。往右拖动滑块观察对比！";
+    } else if (k < 4) {
+      fb.textContent = "已叠加前 " + k + " 个非平凡零点的首项截断近似示意：曲线出现振荡对比，但增加零点项只改变近似形态，不保证处处更接近真实素数计数。";
+    } else {
+      fb.textContent = "已叠加前 " + k + " 个零点（显式公式首项截断数值近似）：叠加零点项会改变近似曲线形态，在低区间并非单调逼近精确阶梯。";
+    }
+
+    const canvas = byId("waveCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.beginPath();
+    for (let px = 0; px <= w; px += 2) {
+      const x = 2 + (px / w) * 28;
+      const py = h - 20 - (primeStep(x) / 11) * (h - 42);
+      if (px === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    for (let px = 0; px <= w; px += 2) {
+      const x = 2 + (px / w) * 28;
+      const py = h - 20 - (riemannExplicitApprox(x, k) / 11) * (h - 42);
+      if (px === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = "#2dd4bf";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#e5e7eb";
+    ctx.font = "11px sans-serif";
+    ctx.fillText("橙线：真实素数阶梯 π(x)", 12, 18);
+    ctx.fillText("青线：前 " + k + " 个零点显式公式截断近似示意", 12, 34);
+  }
+
+  async function finishTest() {
+    const zeros = state.capturedZeros.size;
+    const total = state.g1Score + zeros; // max 3 + 6 = 9
+    let title = "临界线漫步者", rank = "A", desc = "你对素数分布和临界线已经有了直觉，距离听懂黎曼的 8 页论文只差最后一层窗户纸。";
+    if (total >= 7) {
+      title = "黎曼弦共振师"; rank = "S+";
+      desc = "素数雷达敏锐，又精准命中多个零点附近波谷——你天生适合把复杂规律拆成漂亮的模型。";
+    } else if (total <= 3) {
+      title = "混沌观察员"; rank = "B+";
+      desc = "素数本来就擅长伪装，连高斯年轻时也靠手算表找规律；你已经亲手听见了临界线的第一声嗡鸣。";
+    }
+
+    byId("resTitle").textContent = "你的数学直觉人格：" + title;
+    byId("resDesc").textContent = desc;
+    byId("resPrime").textContent = state.g1Score + "/3";
+    byId("resZeros").textContent = zeros + "/6";
+    byId("resRank").textContent = rank;
+
+    renderShareCard(title, rank, desc, state.g1Score, zeros);
+    state.lastResultSummary = "评级 " + rank + "（" + title + "），素数直觉 " + state.g1Score + "/3，阈值命中零点附近 " + zeros + "/6（数值近似）。";
+    state.aiMessages = [
+      {
+        role: "system",
+        content: "你是一位风趣、擅长用大白话讲数学的小红书「黎曼互动测试」助教。用户刚完成测试：" + state.lastResultSummary + "请用 120 字以内简明回答；说明非平凡零点落在临界线上且零点项与素数分布相关（黎曼猜想尚未证明），不要堆砌公式。"
+      }
+    ];
+    byId("aiReply").classList.add("hidden");
+    byId("aiReply").textContent = "";
+
+    const saveBtn = byId("btnDownload");
+    if (isXhsContainer()) {
+      saveBtn.textContent = "正在检测客户端版本…";
+    } else {
+      saveBtn.textContent = "保存结果卡片（点击下载）";
+    }
+
+    if (window.xhs && window.xhs.AI) {
+      byId("aiStatus").textContent = "已检测小红书 AI 能力（需 appId 白名单，未开通时自动切换本地科普解读）。";
+    } else {
+      byId("aiStatus").textContent = "当前为普通浏览器预览，将在本地给出简明科普解读（小红书 App 开通白名单后可调用平台 AI）。";
+    }
+    if (isXhsContainer() && typeof window.xhs.miniTool.postNote === "function") {
+      byId("btnPostNote").classList.remove("hidden");
+    } else {
+      byId("btnPostNote").classList.add("hidden");
+    }
+    showSection("sec-res", "测试完成");
+
+    if (isXhsContainer()) {
+      const verCode = await getClientVersionCode(2500);
+      if (verCode === null || verCode < 9420) {
+        saveBtn.textContent = "当前版本暂不支持相册保存（需 9.42+）";
+      } else {
+        saveBtn.textContent = "保存结果卡片到系统相册";
+      }
+    }
+  }
+
+  function renderShareCard(title, rank, desc, g1, zeros) {
+    const c = byId("shareCanvas");
+    const ctx = c.getContext("2d");
+    const W = c.width, H = c.height;
+
+    ctx.fillStyle = "#f6f1e7";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = "#1f242d";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(28, 28, W - 56, H - 56);
+
+    ctx.fillStyle = "#b45309";
+    ctx.font = "bold 24px sans-serif";
+    ctx.fillText("RIEMANN HYPOTHESIS · 1859", 60, 86);
+
+    ctx.fillStyle = "#1f242d";
+    ctx.font = "bold 46px Georgia, serif";
+    ctx.fillText(title, 60, 162);
+
+    ctx.fillStyle = "#0f766e";
+    ctx.fillRect(60, 198, 150, 56);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 28px sans-serif";
+    ctx.fillText("评级 " + rank, 88, 236);
+
+    ctx.fillStyle = "#141821";
+    ctx.fillRect(60, 290, W - 120, 260);
+    ctx.beginPath();
+    for (let x = 0; x <= W - 120; x += 3) {
+      const t = 10 + (x / (W - 120)) * 28;
+      const m = zetaMag(0.5, t);
+      const y = 510 - Math.min(m, 2.4) * 78;
+      if (x === 0) ctx.moveTo(60 + x, y);
+      else ctx.lineTo(60 + x, y);
+    }
+    ctx.strokeStyle = "#2dd4bf";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = "#9ca3af";
+    ctx.font = "20px sans-serif";
+    ctx.fillText("σ = 0.50 临界线 |ζ(s)| 数值近似轨迹", 82, 330);
+
+    ctx.fillStyle = "#1f242d";
+    ctx.font = "bold 30px sans-serif";
+    ctx.fillText("素数直觉：" + g1 + " / 3", 60, 620);
+    ctx.fillText("阈值命中：" + zeros + " / 6", 360, 620);
+
+    ctx.fillStyle = "#374151";
+    ctx.font = "26px sans-serif";
+    let line = "", y = 695;
+    for (let i = 0; i < desc.length; i++) {
+      line += desc[i];
+      if (ctx.measureText(line).width > W - 130) {
+        ctx.fillText(line, 60, y);
+        line = "";
+        y += 42;
+      }
+    }
+    if (line) ctx.fillText(line, 60, y);
+
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "20px sans-serif";
+    ctx.fillText("小红书「黎曼互动测试」小工具 · Moricex", 60, H - 64);
+
+    state.lastDataUrl = c.toDataURL("image/png");
+    byId("shareImg").src = state.lastDataUrl;
+  }
+
+  async function getTempImagePath() {
+    if (!state.lastDataUrl) return null;
+    const mt = window.xhs && window.xhs.miniTool;
+    if (!mt) return null;
+    if (typeof mt.writeTempFile === "function") {
+      try {
+        const res = await mt.writeTempFile({ data: state.lastDataUrl });
+        if (res && res.filePath) return res.filePath;
+      } catch (e) {
+        // fallback to data URL below
+      }
+    }
+    return state.lastDataUrl;
+  }
+
+  async function downloadCard() {
+    if (!state.lastDataUrl) return;
+    if (isXhsContainer()) {
+      const mt = window.xhs.miniTool;
+      const verCode = await getClientVersionCode();
+      if (verCode === null || verCode < 9420 || typeof mt.saveImageToPhotosAlbum !== "function") {
+        if (typeof window.alert === "function") {
+          window.alert("当前小红书客户端版本未知或低于 9.42，暂不支持相册保存接口，请升级客户端后重试。");
+        }
+        return;
+      }
+      try {
+        const filePath = await getTempImagePath();
+        await mt.saveImageToPhotosAlbum({ filePath: filePath || state.lastDataUrl });
+        if (typeof window.alert === "function") {
+          window.alert("结果卡已保存到系统相册");
+        }
+      } catch (e) {
+        if (typeof window.alert === "function") {
+          window.alert("保存相册失败：" + ((e && (e.errMsg || e.message)) || "请检查相册权限后重试"));
+        }
+      }
+      return;
+    }
+    // Pure external browser preview only (never reachable inside window.xhs.miniTool)
+    const a = document.createElement("a");
+    a.href = state.lastDataUrl;
+    a.download = "riemann-intuition-card.png";
+    a.click();
+  }
+
+  async function postNote() {
+    if (!isXhsContainer()) return;
+    const mt = window.xhs.miniTool;
+    if (typeof mt.postNote !== "function") return;
+    try {
+      const filePath = await getTempImagePath();
+      const imageUrl = filePath || state.lastDataUrl;
+      const verCode = await getClientVersionCode();
+      const payload = {
+        title: "测出我的黎曼数学直觉人格！",
+        content: "刚在「黎曼互动测试」体验了三关：ζ 函数的非平凡零点落在临界线上，零点项的叠加与素数分布相关（黎曼猜想至今尚未被证明）。"
+      };
+      if (verCode !== null && verCode >= 9430) {
+        payload.pageType = "photo_publish";
+      }
+      if (imageUrl) {
+        payload.mediaInfo = {
+          image_resources: [{ url: imageUrl }]
+        };
+      }
+      await mt.postNote(payload);
+    } catch (e) {
+      if (typeof window.alert === "function") {
+        window.alert("唤起发布页失败：" + ((e && (e.errMsg || e.message)) || "请稍后重试"));
+      }
+    }
+  }
+
+  function localAiFallback(q, prefix) {
+    const tag = prefix ? (prefix + "\n") : "";
+    if (q.indexOf("为什么") !== -1 || q.indexOf("临界线") !== -1 || q.indexOf("素数") !== -1 && q.indexOf("关系") !== -1) {
+      return tag + "【本地科普解读（近似类比）】素数阶梯看似随机跳变，但在显式公式中，临界线上的非平凡零点项会对应一组振荡波；叠加这些零点项的截断近似曲线与素数分布相关（但有限项叠加并不保证处处更贴近精确阶梯），而「所有非平凡零点都在 σ = 0.50 临界线上」正是尚未被证明的黎曼猜想。";
+    }
+    return tag + "【本地直觉题】考你一个：111、113、119 这三个数里，哪个才是真正的素数？（提示：111 能被 3 整除，119 = 7 × 17，所以只有 113 是素数！）";
+  }
+
+  async function askAi(questionText) {
+    const q = (questionText || "").trim();
+    if (!q) return;
+    const replyEl = byId("aiReply");
+    const sendBtn = byId("btnAiSend");
+    replyEl.classList.remove("hidden");
+
+    const ai = window.xhs && window.xhs.AI;
+    if (!ai || typeof ai.createModel !== "function") {
+      replyEl.textContent = localAiFallback(q, "");
+      return;
+    }
+
+    sendBtn.disabled = true;
+    replyEl.textContent = "AI 助教思考中…";
+    try {
+      if (!state.aiMessages) state.aiMessages = [];
+      state.aiMessages.push({ role: "user", content: q });
+      const windowMsgs = state.aiMessages.length > 1
+        ? [state.aiMessages[0]].concat(state.aiMessages.slice(1).slice(-16))
+        : state.aiMessages;
+      const model = ai.createModel("deepseek-v4-flash");
+      const res = await model.generateText({
+        messages: windowMsgs,
+        max_output_tokens: 600,
+        temperature: 0.7
+      });
+      const text = (res && res.choices && res.choices[0] && res.choices[0].message && res.choices[0].message.content) || localAiFallback(q, "");
+      state.aiMessages.push({ role: "assistant", content: text });
+      replyEl.textContent = text;
+    } catch (err) {
+      const code = (err && (err.errCode || err.errMsg)) || "未知错误";
+      if (String(code).indexOf("AI_NOT_ALLOWED") !== -1) {
+        replyEl.textContent = localAiFallback(q, "（平台 AI 尚在白名单审核中，已自动切换本地解读）");
+      } else if (String(code).indexOf("AI_QUOTA_EXCEEDED") !== -1) {
+        replyEl.textContent = localAiFallback(q, "（今日平台 AI 额度已用完，已切换本地解读）");
+      } else if (String(code).indexOf("AI_CONTENT_BLOCKED") !== -1) {
+        replyEl.textContent = "这个问题未能通过内容安全检查，换个数学问题试试吧。";
+      } else {
+        replyEl.textContent = localAiFallback(q, "（平台 AI 暂不可用：" + code + "，已切换本地解读）");
+      }
+    } finally {
+      sendBtn.disabled = false;
+    }
+  }
+
+  function init() {
+    byId("btnStart").addEventListener("click", startTest);
+    byId("g1NextBtn").addEventListener("click", nextG1);
+    byId("sigmaSlider").addEventListener("input", updateZeta);
+    byId("tSlider").addEventListener("input", updateZeta);
+    byId("g2NextBtn").addEventListener("click", goG3);
+    byId("harmSlider").addEventListener("input", updateWave);
+    byId("btnFinish").addEventListener("click", finishTest);
+    byId("btnDownload").addEventListener("click", downloadCard);
+    byId("btnPostNote").addEventListener("click", postNote);
+    byId("btnAiSend").addEventListener("click", function () {
+      const inp = byId("aiInput");
+      askAi(inp.value);
+      inp.value = "";
+    });
+    const chips = document.querySelectorAll(".ai-chip");
+    for (let i = 0; i < chips.length; i++) {
+      chips[i].addEventListener("click", function () {
+        askAi(this.getAttribute("data-q"));
+      });
+    }
+    byId("btnRestart").addEventListener("click", function () {
+      showSection("sec-intro", "准备出发");
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
